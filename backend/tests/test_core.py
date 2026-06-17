@@ -228,8 +228,11 @@ class TestNormalizePlate:
 # ============================================================
 
 def find_best_plate(results):
-    """Copy of the FIXED find_best_plate logic for testing."""
-    if not results or not results[0]:
+    """Copy of the FIXED find_best_plate logic for testing — HyperLPR3 format.
+
+    HyperLPR3 results are a list of [plate_code, confidence, plate_type, bbox].
+    """
+    if not results:
         return "", 0.0
 
     best_valid_plate = ""
@@ -237,17 +240,21 @@ def find_best_plate(results):
     best_fallback_text = ""
     best_fallback_conf = 0.0
 
-    for line in results[0]:
-        box, (text, confidence) = line
-        text = text.strip()
-        if confidence > 0.7 and 6 <= len(text) <= 9:
-            if is_valid(text):
+    for detection in results:
+        if not detection or len(detection) < 4:
+            continue
+        plate, confidence, plate_type, bbox = detection
+        plate = plate.strip()
+        if not plate:
+            continue
+        if confidence > 0.5 and 6 <= len(plate) <= 9:
+            if is_valid(plate):
                 if confidence > best_valid_conf:
                     best_valid_conf = confidence
-                    best_valid_plate = text
-            elif len(text) >= 5 and confidence > best_fallback_conf:
+                    best_valid_plate = plate
+            elif len(plate) >= 5 and confidence > best_fallback_conf:
                 best_fallback_conf = confidence
-                best_fallback_text = text
+                best_fallback_text = plate
 
     if best_valid_plate:
         return normalize_plate(best_valid_plate), best_valid_conf
@@ -257,8 +264,12 @@ def find_best_plate(results):
 
 
 def make_result(lines):
-    """Helper: build synthetic OCR results."""
-    return [[(None, (text, conf)) for text, conf in lines]]
+    """Helper: build synthetic HyperLPR3 results.
+
+    Each line is (plate_code, confidence).
+    Returns list of [plate_code, confidence, plate_type=0 (BLUE), bbox].
+    """
+    return [[text, conf, 0, [0, 0, 100, 100]] for text, conf in lines]
 
 
 class TestFindBestPlate:
@@ -311,11 +322,11 @@ class TestFindBestPlate:
         assert plate == "ABCDEFG"
         assert conf == 0.80
 
-    def test_confidence_threshold_0_7(self):
-        """Text with confidence ≤ 0.7 is ignored."""
+    def test_confidence_threshold_0_5(self):
+        """Text with confidence ≤ 0.5 is ignored (HyperLPR3 threshold)."""
         results = make_result([
-            ("粤B12345", 0.70),     # exactly 0.7 → ignored
-            ("粤A88888", 0.71),     # above → kept
+            ("粤B12345", 0.50),     # exactly 0.5 → ignored
+            ("粤A88888", 0.51),     # above → kept
         ])
         plate, _ = find_best_plate(results)
         assert plate == "粤A88888"
@@ -339,3 +350,22 @@ class TestFindBestPlate:
         results = make_result([("粤BO1234", 0.88)])  # letter O → should become 0
         plate, _ = find_best_plate(results)
         assert plate == "粤B01234"  # O corrected to 0
+
+    # ---- New tests for HyperLPR3 ----
+
+    def test_multiple_detections(self):
+        """HyperLPR3 can return multiple plates — pick the best valid one."""
+        results = [
+            ["粤B12345", 0.92, 0, [10, 20, 200, 80]],
+            ["粤A88888", 0.98, 0, [300, 50, 500, 150]],
+        ]
+        plate, conf = find_best_plate(results)
+        assert plate == "粤A88888"
+        assert conf == 0.98
+
+    def test_empty_detection_handled(self):
+        """HyperLPR3 returns empty string for no plate detected."""
+        results = [["", 0.0, -1, [0, 0, 0, 0]]]
+        plate, conf = find_best_plate(results)
+        assert plate == ""
+        assert conf == 0.0

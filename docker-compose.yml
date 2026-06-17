@@ -3,13 +3,13 @@ version: "3.8"
 services:
   ocr:
     build:
-      context: ./docker/paddleocr
+      context: ./docker/hyperlpr3
       dockerfile: Dockerfile
     container_name: parking-ocr
     ports:
       - "5001:5001"
     restart: always
-    mem_limit: 2g
+    mem_limit: 512m
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
       interval: 30s
