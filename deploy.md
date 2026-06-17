@@ -5,7 +5,7 @@
 - Ubuntu 20.04+ / Kylin V10 (Debian-based) or any Linux with Docker
 - Docker 24+ & Docker Compose v2
 - Python 3.11+ (for camera capture worker on host)
-- ≥ 5GB disk (PaddleOCR model ~2GB), ≥ 4GB RAM
+- ≥ 2GB disk (HyperLPR3 model ~100MB), ≥ 4GB RAM
 
 ## Quick Start (Development)
 
@@ -48,8 +48,8 @@ docker compose ps      # verify all 3 services running
 ### Option B: Manual (Host-level)
 
 ```bash
-# 1. PaddleOCR container
-docker build -t parking-ocr docker/paddleocr/
+# 1. HyperLPR3 container
+docker build -t parking-ocr docker/hyperlpr3/
 docker run -d --name parking-ocr --restart always -p 5001:5001 parking-ocr
 
 # 2. Flask Backend with Gunicorn
@@ -75,7 +75,7 @@ All configurable via `.env` file. See `.env.example` for full list.
 |----------|----------|---------|-------------|
 | `SECRET_KEY` | **Yes** | — | Flask secret key (≥32 random chars) |
 | `DB_PATH` | No | `parking.db` | SQLite database path |
-| `OCR_SERVICE_URL` | No | `http://ocr:5001/ocr` | PaddleOCR endpoint |
+| `OCR_SERVICE_URL` | No | `http://ocr:5001/ocr` | HyperLPR3 endpoint |
 | `WECHAT_APP_ID` | For mini-program | — | WeChat Mini-Program AppID |
 | `WECHAT_APP_SECRET` | For mini-program | — | WeChat Mini-Program AppSecret |
 | `WECHAT_MCH_ID` | For payment | — | WeChat Pay merchant ID |
@@ -163,7 +163,7 @@ sqlite3 data/parking.db "SELECT COUNT(*) FROM records WHERE DATE(created_at)=DAT
 
 | Issue | Solution |
 |-------|----------|
-| OCR returns empty | `docker logs parking-ocr` — model may still be loading (1-2 min on first start) |
+| OCR returns empty | `docker logs parking-ocr` — model may still be loading (~3s on first start) |
 | Build fails: `libGL.so.1` | Already fixed in Dockerfile — rebuild with `--no-cache` if stale |
 | Build fails: `gcc` not found | Already fixed — Dockerfile installs `gcc` + `g++` |
 | Backend won't start | Check OCR is healthy: `curl localhost:5001/health` |

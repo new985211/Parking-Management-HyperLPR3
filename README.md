@@ -1,6 +1,6 @@
 # 🅿️ 停车场智能管理系统
 
-基于 **Flask + PaddleOCR + SQLite** 的轻量级车牌识别停车场管理系统。支持车牌自动识别、出入场记录、阶梯计费、道闸联动、微信小程序车主端和在线支付。
+基于 **Flask + HyperLPR3 + SQLite** 的轻量级车牌识别停车场管理系统。支持车牌自动识别、出入场记录、阶梯计费、道闸联动、微信小程序车主端和在线支付。
 
 ---
 
@@ -41,7 +41,7 @@
        │              │              │
        ▼              ▼              ▼
 ┌─────────────┐ ┌───────────┐ ┌──────────────────┐
-│  Flask App  │ │  Static   │ │  PaddleOCR       │
+│  Flask App  │ │  Static   │ │  HyperLPR3       │
 │ (Gunicorn)  │ │  Files    │ │  Container       │
 │  port 5000  │ │           │ │  port 5001       │
 └──────┬──────┘ └───────────┘ └──────────────────┘
@@ -64,7 +64,7 @@
 
 ### 核心功能
 
-- **🔍 车牌自动识别** — PaddleOCR 识别中英文车牌（含新能源绿牌），置信度 < 85% 自动标记人工复核
+- **🔍 车牌自动识别** — HyperLPR3 识别中英文车牌（含新能源绿牌），置信度 < 85% 自动标记人工复核
 - **🚗 出入场管理** — 入场自动开闸、防重复入场；出场自动计费、支持月租车免费
 - **💰 阶梯计费** — 30分钟内免费，分段计费，单日封顶，月租车免停
 - **📊 实时监控面板** — 今日入场/出场/在场/收入四大指标 + 最近记录滚动展示
@@ -87,8 +87,8 @@
 |------|------|------|
 | Python | 3.11+ | 后端语言 |
 | Flask | 3.x | Web框架 |
-| PaddleOCR | 2.10+ | 车牌OCR识别 |
-| PaddlePaddle | 3.x | 深度学习框架 |
+| HyperLPR3 | 0.1+ | 车牌OCR识别 |
+| ONNX Runtime | 1.27+ | 深度学习推理引擎 |
 | SQLite | 3 | 嵌入式数据库 |
 | Docker | 28+ | 容器化部署 |
 | Gunicorn | 23+ | WSGI生产服务器 |
@@ -102,7 +102,7 @@
 
 ```
 parking-lpr/
-├── docker/paddleocr/            # PaddleOCR Docker 微服务
+├── docker/hyperlpr3/            # HyperLPR3 Docker 微服务
 │   ├── Dockerfile               #   容器构建文件
 │   ├── requirements.txt         #   Python依赖
 │   └── server.py                #   OCR HTTP服务（单例模式）
@@ -173,7 +173,7 @@ parking-lpr/
 - **操作系统**: Ubuntu 20.04+ / Kylin V10 / Debian 系
 - **Docker**: 24+ & Docker Compose v2
 - **Python**: 3.11+
-- **磁盘**: ≥ 5GB（PaddleOCR 模型约 2GB）
+- **磁盘**: ≥ 2GB（HyperLPR3 模型约 100MB）
 - **内存**: ≥ 4GB
 
 ### 开发模式
@@ -182,8 +182,8 @@ parking-lpr/
 # 1. 克隆项目
 cd parking-lpr
 
-# 2. 启动 PaddleOCR 容器
-cd docker/paddleocr
+# 2. 启动 HyperLPR3 容器
+cd docker/hyperlpr3
 docker build -t parking-ocr .
 docker run -d --name parking-ocr -p 5001:5001 parking-ocr
 
@@ -549,12 +549,12 @@ curl http://localhost/health
 
 ## ❓ 常见问题
 
-### PaddleOCR 模型下载慢？
+### HyperLPR3 模型下载慢？
 
 ```bash
-# 使用百度镜像加速
-export PADDLE_PIPmirror=https://mirror.baidu.com
-pip install paddlepaddle
+# 使用模型约 100MB，首次启动自动下载。Docker 构建时已预下载模型到镜像，无需额外操作
+
+pip install onnxruntime
 ```
 
 ### 识别率不高？
@@ -565,7 +565,7 @@ pip install paddlepaddle
 | 光线暗 | 加装补光灯 | +10% |
 | 角度偏 | 调整摄像头正对车道 | +8% |
 | 车牌脏 | 人工复核 | — |
-| 新能源绿牌 | PaddleOCR 2.7+ 已支持 | — |
+| 新能源绿牌 | HyperLPR3 2.7+ 已支持 | — |
 
 ### 并发高怎么办？
 
@@ -632,7 +632,7 @@ MIT License
 
 ## 🙏 致谢
 
-- [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) — 百度开源OCR引擎
+- [HyperLPR3](https://github.com/ONNX Runtime/HyperLPR3) — 高性能中文车牌识别框架
 - [Flask](https://flask.palletsprojects.com/) — Python Web微框架
 - 如果觉得好用，欢迎点个 Star 或者打赏支持：
 

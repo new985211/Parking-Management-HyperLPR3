@@ -1,34 +1,35 @@
 """
-PaddleOCR HTTP Microservice
+HyperLPR3 HTTP Microservice
 Accepts image uploads, returns recognized license plate text.
-Loads the OCR model once at startup (singleton pattern).
+Loads the HyperLPR3 model once at startup (singleton pattern).
 """
 import logging
 import os
 import re
 import time
 from flask import Flask, jsonify, request
-from paddleocr import PaddleOCR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
-# ---- OCR Singleton ----
-_ocr = None
+# ---- HyperLPR3 Singleton ----
+_catcher = None
 
 
-def get_ocr():
-    global _ocr
-    if _ocr is None:
-        logger.info("Loading PaddleOCR model (this may take a minute on first run)...")
-        _ocr = PaddleOCR(use_angle_cls=True, lang="ch", show_log=False)
-        logger.info("PaddleOCR model loaded successfully.")
-    return _ocr
+def get_catcher():
+    global _catcher
+    if _catcher is None:
+        logger.info("Loading HyperLPR3 model...")
+        from hyperlpr3 import LicensePlateCatcher
+        _catcher = LicensePlateCatcher(detect_level=1)  # DETECT_LEVEL_HIGH=1 for entry/exit accuracy
+        logger.info("HyperLPR3 model loaded successfully.")
+    return _catcher
 
 
 # ---- Plate Validation & Normalization ----
+# (battle-tested regex patterns, kept as safety net for HyperLPR3 output)
 
 PROVINCES = "京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼"
 
@@ -69,12 +70,15 @@ def normalize_plate(plate: str) -> str:
 
 
 def find_best_plate(results) -> tuple:
-    """From all OCR results, find the one most likely to be a license plate.
+    """From HyperLPR3 results, find the one most likely to be a license plate.
+
+    HyperLPR3 returns a list of [plate_code, confidence, plate_type, bbox] per detection.
+    plate_type: 0=BLUE, 1=YELLOW, 2=WHITE, 3=GREEN(new energy), etc.
 
     Priority: valid-format plate with highest confidence.
     Fallback: any text ≥5 chars if no valid plate found (for manual review).
     """
-    if not results or not results[0]:
+    if not results:
         return "", 0.0
 
     best_valid_plate = ""
@@ -82,17 +86,22 @@ def find_best_plate(results) -> tuple:
     best_fallback_text = ""
     best_fallback_conf = 0.0
 
-    for line in results[0]:
-        box, (text, confidence) = line
-        text = text.strip()
-        if confidence > 0.7 and 6 <= len(text) <= 9:
-            if is_valid_plate(text):
+    for detection in results:
+        if not detection or len(detection) < 4:
+            continue
+        plate, confidence, plate_type, bbox = detection
+        plate = plate.strip()
+        # HyperLPR3 returns empty string for no detection
+        if not plate:
+            continue
+        if confidence > 0.5 and 6 <= len(plate) <= 9:
+            if is_valid_plate(plate):
                 if confidence > best_valid_conf:
                     best_valid_conf = confidence
-                    best_valid_plate = text
-            elif len(text) >= 5 and confidence > best_fallback_conf:
+                    best_valid_plate = plate
+            elif len(plate) >= 5 and confidence > best_fallback_conf:
                 best_fallback_conf = confidence
-                best_fallback_text = text
+                best_fallback_text = plate
 
     # Always prefer a valid plate, even if a fallback had higher confidence
     if best_valid_plate:
@@ -121,7 +130,6 @@ def ocr_recognize():
 
     try:
         img_bytes = file.read()
-        # PaddleOCR can read from file path or bytes via numpy
         import numpy as np
         import cv2
 
@@ -131,12 +139,14 @@ def ocr_recognize():
         if img is None:
             return jsonify({"success": False, "error": "Cannot decode image"}), 400
 
-        ocr = get_ocr()
+        catcher = get_catcher()
         start = time.time()
-        results = ocr.ocr(img, cls=True)
+        results = catcher(img)
         elapsed = time.time() - start
 
         plate, confidence = find_best_plate(results)
+        # Convert numpy float32 to native Python float for JSON serialization
+        confidence = float(confidence)
         need_review = confidence < 0.85 if confidence > 0 else True
 
         logger.info(
@@ -169,14 +179,14 @@ def ocr_recognize():
 @app.route("/health", methods=["GET"])
 def health():
     """Health check endpoint."""
-    ocr = get_ocr()
+    catcher = get_catcher()
     return jsonify({
         "status": "ok",
-        "model_loaded": ocr is not None,
+        "model_loaded": catcher is not None,
     })
 
 
 if __name__ == "__main__":
     # Warm up the model
-    get_ocr()
+    get_catcher()
     app.run(host="0.0.0.0", port=5001, debug=False)

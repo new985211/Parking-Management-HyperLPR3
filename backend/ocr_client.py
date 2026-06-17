@@ -1,4 +1,4 @@
-"""HTTP client to the PaddleOCR Docker microservice."""
+"""HTTP client to the HyperLPR3 Docker microservice."""
 import logging
 import time
 import requests
